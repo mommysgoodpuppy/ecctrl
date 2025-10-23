@@ -24,7 +24,7 @@ export const useFollowCam = function ({
   const { scene, camera, gl } = useThree();
   // const { rapier, world } = useRapier();
 
-  let isMouseDown = false;
+  const isMouseDownRef = useRef(false);
   let previousTouch1: Touch | null = null;
   let previousTouch2: Touch | null = null;
 
@@ -63,7 +63,7 @@ export const useFollowCam = function ({
 
   // Mouse move event
   const onDocumentMouseMove = (e: MouseEvent) => {
-    if (document.pointerLockElement || isMouseDown) {
+    if (document.pointerLockElement || isMouseDownRef.current) {
       pivot.rotation.y -= e.movementX * 0.002 * camMoveSpeed;
       const vy = followCam.rotation.x + e.movementY * 0.002 * camMoveSpeed;
 
@@ -250,17 +250,25 @@ export const useFollowCam = function ({
     pivot.add(followCam);
     scene.add(pivot);
 
+    const handleMouseDown = () => {
+      isMouseDownRef.current = true
+    }
+
+    const handleMouseUp = () => {
+      isMouseDownRef.current = false
+    }
+
     if (camListenerTarget === "domElement") {
-      gl.domElement.addEventListener("mousedown", () => { isMouseDown = true });
-      gl.domElement.addEventListener("mouseup", () => { isMouseDown = false });
+      gl.domElement.addEventListener("mousedown", handleMouseDown);
+      gl.domElement.addEventListener("mouseup", handleMouseUp);
       gl.domElement.addEventListener("mousemove", onDocumentMouseMove);
       gl.domElement.addEventListener("mousewheel", onDocumentMouseWheel);
       // Touch event
       gl.domElement.addEventListener("touchend", onTouchEnd);
       gl.domElement.addEventListener("touchmove", onTouchMove, { passive: false });
     } else if (camListenerTarget === "document") {
-      document.addEventListener("mousedown", () => { isMouseDown = true });
-      document.addEventListener("mouseup", () => { isMouseDown = false });
+      document.addEventListener("mousedown", handleMouseDown);
+      document.addEventListener("mouseup", handleMouseUp);
       document.addEventListener("mousemove", onDocumentMouseMove);
       document.addEventListener("mousewheel", onDocumentMouseWheel);
       // Touch event
@@ -270,16 +278,16 @@ export const useFollowCam = function ({
 
     return () => {
       if (camListenerTarget === "domElement") {
-        gl.domElement.removeEventListener("mousedown", () => { isMouseDown = true });
-        gl.domElement.removeEventListener("mouseup", () => { isMouseDown = false });
+        gl.domElement.removeEventListener("mousedown", handleMouseDown);
+        gl.domElement.removeEventListener("mouseup", handleMouseUp);
         gl.domElement.removeEventListener("mousemove", onDocumentMouseMove);
         gl.domElement.removeEventListener("mousewheel", onDocumentMouseWheel);
         // Touch event
         gl.domElement.removeEventListener("touchend", onTouchEnd);
         gl.domElement.removeEventListener("touchmove", onTouchMove);
       } else if (camListenerTarget === "document") {
-        document.removeEventListener("mousedown", () => { isMouseDown = true });
-        document.removeEventListener("mouseup", () => { isMouseDown = false });
+        document.removeEventListener("mousedown", handleMouseDown);
+        document.removeEventListener("mouseup", handleMouseUp);
         document.removeEventListener("mousemove", onDocumentMouseMove);
         document.removeEventListener("mousewheel", onDocumentMouseWheel);
         // Touch event

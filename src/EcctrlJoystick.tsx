@@ -1,10 +1,19 @@
 import * as THREE from "three"
 import { Canvas, type ThreeElements } from "@react-three/fiber";
-import React, { useEffect, useState, forwardRef, useMemo, type ReactNode, useCallback, Suspense } from "react";
+import React, { useEffect, useState, forwardRef, useMemo, type ReactNode, useCallback, Suspense, useId } from "react";
 import { useSpring, animated } from '@react-spring/three'
-import { useJoystickControls } from "./stores/useJoystickControls";
+import {
+    useJoystickControls as defaultJoystickControls,
+    type JoystickControlsStore,
+} from "./stores/useJoystickControls";
 
-const JoystickComponents = (props: EcctrlJoystickProps) => {
+const sanitizeId = (value: string) => value.replace(/[^a-zA-Z0-9_-]/g, "-");
+
+type JoystickComponentProps = EcctrlJoystickProps & {
+    joystickElement: HTMLDivElement | null;
+};
+
+const JoystickComponents = (props: JoystickComponentProps) => {
     /**
      * Preset values/components
      */
@@ -17,9 +26,6 @@ const JoystickComponents = (props: EcctrlJoystickProps) => {
     let joystickAng: number = 0
     const touch1MovementVec2 = useMemo(() => new THREE.Vector2(), [])
     const joystickMovementVec2 = useMemo(() => new THREE.Vector2(), [])
-
-    const [windowSize, setWindowSize] = useState({ innerHeight, innerWidth })
-    const joystickDiv: null | HTMLDivElement = document.querySelector("#ecctrl-joystick")
 
     /**
      * Animation preset
@@ -53,8 +59,10 @@ const JoystickComponents = (props: EcctrlJoystickProps) => {
     /**
      * Joystick store setup
      */
-    const setJoystick = useJoystickControls((state) => state.setJoystick)
-    const resetJoystick = useJoystickControls((state) => state.resetJoystick)
+    const joystickStore: JoystickControlsStore = props.joystickControls ?? defaultJoystickControls
+    const setJoystick = joystickStore((state) => state.setJoystick)
+    const resetJoystick = joystickStore((state) => state.resetJoystick)
+    const releaseAllButtons = joystickStore((state) => state.releaseAllButtons)
 
     // Touch move function
     const onTouchMove = useCallback((e: TouchEvent) => {
@@ -81,10 +89,10 @@ const JoystickComponents = (props: EcctrlJoystickProps) => {
 
         // Pass valus to joystick store
         setJoystick(joystickDis, joystickAng, runState)
-    }, [api, windowSize])
+    }, [api, props.joystickRunSensitivity, setJoystick])
 
     // Touch end function
-    const onTouchEnd = (e: TouchEvent) => {
+    const onTouchEnd = useCallback(() => {
         // Reset animations
         api.start({
             topRotationX: 0,
@@ -95,25 +103,30 @@ const JoystickComponents = (props: EcctrlJoystickProps) => {
 
         // Reset joystick store values
         resetJoystick()
-    }
+    }, [api, resetJoystick])
 
     // Reset window size function
-    const onWindowResize = () => {
-        setWindowSize({ innerHeight: window.innerHeight, innerWidth: window.innerWidth })
-    }
+    const onWindowResize = useCallback(() => {
+        const joystickDiv = props.joystickElement
+        if (!joystickDiv) return
+        const rect = joystickDiv.getBoundingClientRect()
+        joystickHalfWidth = rect.width / 2
+        joystickHalfHeight = rect.height / 2
+        joystickMaxDis = joystickHalfWidth * 0.65
+        joystickCenterX = rect.x + joystickHalfWidth
+        joystickCenterY = rect.y + joystickHalfHeight
+    }, [props.joystickElement])
 
     useEffect(() => {
-        if (!joystickDiv) return;
+        const joystickDiv = props.joystickElement
+        if (!joystickDiv) return
 
-        const joystickPositionX = joystickDiv.getBoundingClientRect().x
-        const joystickPositionY = joystickDiv.getBoundingClientRect().y
-        joystickHalfWidth = joystickDiv.getBoundingClientRect().width / 2
-        joystickHalfHeight = joystickDiv.getBoundingClientRect().height / 2
-
+        const rect = joystickDiv.getBoundingClientRect()
+        joystickHalfWidth = rect.width / 2
+        joystickHalfHeight = rect.height / 2
         joystickMaxDis = joystickHalfWidth * 0.65
-
-        joystickCenterX = joystickPositionX + joystickHalfWidth
-        joystickCenterY = joystickPositionY + joystickHalfHeight
+        joystickCenterX = rect.x + joystickHalfWidth
+        joystickCenterY = rect.y + joystickHalfHeight
 
         joystickDiv.addEventListener("touchmove", onTouchMove, { passive: false })
         joystickDiv.addEventListener("touchend", onTouchEnd)
@@ -125,7 +138,14 @@ const JoystickComponents = (props: EcctrlJoystickProps) => {
             joystickDiv.removeEventListener("touchend", onTouchEnd)
             window.visualViewport?.removeEventListener("resize", onWindowResize)
         }
-    })
+    }, [props.joystickElement, onTouchMove, onTouchEnd, onWindowResize])
+
+    useEffect(() => {
+        return () => {
+            resetJoystick()
+            releaseAllButtons()
+        }
+    }, [resetJoystick, releaseAllButtons])
 
     return (
         <Suspense fallback="null">
@@ -140,7 +160,11 @@ const JoystickComponents = (props: EcctrlJoystickProps) => {
     )
 }
 
-const ButtonComponents = ({ buttonNumber = 1, ...props }: EcctrlJoystickProps) => {
+type ButtonComponentProps = EcctrlJoystickProps & {
+    buttonElement: HTMLDivElement | null;
+};
+
+const ButtonComponents = ({ buttonNumber = 1, ...props }: ButtonComponentProps) => {
     /**
     * Button component geometries
     */
@@ -161,8 +185,6 @@ const ButtonComponents = ({ buttonNumber = 1, ...props }: EcctrlJoystickProps) =
     const buttonTop3Material = useMemo(() => new THREE.MeshNormalMaterial({ transparent: true, opacity: 0.5 }), [])
     const buttonTop4Material = useMemo(() => new THREE.MeshNormalMaterial({ transparent: true, opacity: 0.5 }), [])
     const buttonTop5Material = useMemo(() => new THREE.MeshNormalMaterial({ transparent: true, opacity: 0.5 }), [])
-
-    const buttonDiv: null | HTMLDivElement = document.querySelector("#ecctrl-button")
 
     /**
     * Animation preset
@@ -188,12 +210,13 @@ const ButtonComponents = ({ buttonNumber = 1, ...props }: EcctrlJoystickProps) =
     /**
     * Button store setup
     */
-    const pressButton1 = useJoystickControls((state) => state.pressButton1)
-    const pressButton2 = useJoystickControls((state) => state.pressButton2)
-    const pressButton3 = useJoystickControls((state) => state.pressButton3)
-    const pressButton4 = useJoystickControls((state) => state.pressButton4)
-    const pressButton5 = useJoystickControls((state) => state.pressButton5)
-    const releaseAllButtons = useJoystickControls((state) => state.releaseAllButtons)
+    const joystickStore: JoystickControlsStore = props.joystickControls ?? defaultJoystickControls
+    const pressButton1 = joystickStore((state) => state.pressButton1)
+    const pressButton2 = joystickStore((state) => state.pressButton2)
+    const pressButton3 = joystickStore((state) => state.pressButton3)
+    const pressButton4 = joystickStore((state) => state.pressButton4)
+    const pressButton5 = joystickStore((state) => state.pressButton5)
+    const releaseAllButtons = joystickStore((state) => state.releaseAllButtons)
 
     // Pointer down function
     const onPointerDown = (number: number) => {
@@ -239,7 +262,7 @@ const ButtonComponents = ({ buttonNumber = 1, ...props }: EcctrlJoystickProps) =
     }
 
     // Pointer up function
-    const onPointerUp = () => {
+    const onPointerUp = useCallback(() => {
         releaseAllButtons();
         api.start({
             buttonTop1BaseScaleY: 1,
@@ -253,16 +276,23 @@ const ButtonComponents = ({ buttonNumber = 1, ...props }: EcctrlJoystickProps) =
             buttonTop5BaseScaleY: 1,
             buttonTop5BaseScaleXAndZ: 1,
         })
-    }
+    }, [api, releaseAllButtons])
 
     useEffect(() => {
+        const buttonDiv = props.buttonElement
         if (!buttonDiv) return
         buttonDiv.addEventListener("pointerup", onPointerUp)
 
         return () => {
             buttonDiv.removeEventListener("pointerup", onPointerUp)
         }
-    })
+    }, [props.buttonElement, onPointerUp])
+
+    useEffect(() => {
+        return () => {
+            releaseAllButtons()
+        }
+    }, [releaseAllButtons])
 
     return (
         <Suspense fallback="null">
@@ -326,6 +356,28 @@ const ButtonComponents = ({ buttonNumber = 1, ...props }: EcctrlJoystickProps) =
 }
 
 export const EcctrlJoystick = forwardRef<HTMLDivElement, EcctrlJoystickProps>((props, ref) => {
+    const [joystickElement, setJoystickElement] = useState<HTMLDivElement | null>(null)
+    const [buttonElement, setButtonElement] = useState<HTMLDivElement | null>(null)
+    const joystickId = useId()
+    const buttonId = useId()
+    const resolvedJoystickId = props.joystickDomId ?? `ecctrl-joystick-${sanitizeId(joystickId)}`
+    const resolvedButtonId = props.buttonDomId ?? `ecctrl-button-${sanitizeId(buttonId)}`
+
+    const setWrapperRef = useCallback((node: HTMLDivElement | null) => {
+        if (typeof ref === "function") {
+            ref(node)
+        } else if (ref) {
+            ref.current = node
+        }
+    }, [ref])
+
+    const setJoystickRef = useCallback((node: HTMLDivElement | null) => {
+        setJoystickElement(node)
+    }, [])
+
+    const setButtonRef = useCallback((node: HTMLDivElement | null) => {
+        setButtonElement(node)
+    }, [])
     const joystickWrapperStyle: React.CSSProperties = {
         userSelect: "none",
         MozUserSelect: "none",
@@ -359,8 +411,13 @@ export const EcctrlJoystick = forwardRef<HTMLDivElement, EcctrlJoystickProps>((p
     }
 
     return (
-        <div ref={ref}>
-            <div id="ecctrl-joystick" style={joystickWrapperStyle} onContextMenu={(e) => e.preventDefault()}>
+        <div ref={setWrapperRef}>
+            <div
+                id={resolvedJoystickId}
+                ref={setJoystickRef}
+                style={joystickWrapperStyle}
+                onContextMenu={(e) => e.preventDefault()}
+            >
                 <Canvas
                     shadows
                     orthographic
@@ -369,13 +426,18 @@ export const EcctrlJoystick = forwardRef<HTMLDivElement, EcctrlJoystickProps>((p
                         position: props.joystickCamPosition || [0, 0, 50],
                     }}
                 >
-                    <JoystickComponents {...props} />
+                    <JoystickComponents {...props} joystickElement={joystickElement} />
                     {props.children}
                 </Canvas>
             </div>
             {
                 props.buttonNumber !== 0 &&
-                <div id="ecctrl-button" style={buttonWrapperStyle} onContextMenu={(e) => e.preventDefault()}>
+                <div
+                    id={resolvedButtonId}
+                    ref={setButtonRef}
+                    style={buttonWrapperStyle}
+                    onContextMenu={(e) => e.preventDefault()}
+                >
                     <Canvas
                         shadows
                         orthographic
@@ -383,7 +445,7 @@ export const EcctrlJoystick = forwardRef<HTMLDivElement, EcctrlJoystickProps>((p
                             zoom: props.buttonCamZoom || 26,
                             position: props.buttonCamPosition || [0, 0, 50],
                         }}>
-                        <ButtonComponents {...props} />
+                        <ButtonComponents {...props} buttonElement={buttonElement} />
                         {props.children}
                     </Canvas>
                 </div>
@@ -395,6 +457,7 @@ export const EcctrlJoystick = forwardRef<HTMLDivElement, EcctrlJoystickProps>((p
 export type EcctrlJoystickProps = {
     // Joystick props
     children?: ReactNode;
+    joystickControls?: JoystickControlsStore;
     joystickRunSensitivity?: number;
     joystickPositionLeft?: number;
     joystickPositionBottom?: number;
@@ -404,6 +467,7 @@ export type EcctrlJoystickProps = {
     joystickBaseProps?: ThreeElements['mesh'];
     joystickStickProps?: ThreeElements['mesh'];
     joystickHandleProps?: ThreeElements['mesh'];
+    joystickDomId?: string;
 
     // Touch buttons props
     buttonNumber?: number;
@@ -424,4 +488,5 @@ export type EcctrlJoystickProps = {
     buttonTop3Props?: ThreeElements['mesh'];
     buttonTop4Props?: ThreeElements['mesh'];
     buttonTop5Props?: ThreeElements['mesh'];
+    buttonDomId?: string;
 };

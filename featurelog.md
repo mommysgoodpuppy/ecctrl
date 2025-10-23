@@ -22,8 +22,10 @@ import { useGame } from 'ecctrl'
 const setMoveToPoint = useGame((state) => state.setMoveToPoint)
 // ...
 // call function setMoveToPoint(), whenever character needs to move
-setMoveToPoint(point) // "point" is a vec3 value 
+setMoveToPoint(point) // "point" is a vec3 value
 ```
+
+> ℹ️ Need multiple independent controllers? Use `createGameStore` to create a dedicated store for each controller and pass it to the matching `Ecctrl`/`EcctrlAnimation` instances. Pair every controller with its own joystick store via `createJoystickControlsStore`, scope hardware pads with `gamepadConfig`, and hand each debug-enabled controller a unique Leva store through the `levaStore` prop to keep their panels separate.
 
 - Here is a simple click-to-move example: [Ecctrl CodeSandbox](https://codesandbox.io/p/sandbox/ecctrl-pointtomove-m9z6xh)
 
@@ -47,6 +49,8 @@ import Ecctrl, {EcctrlJoystick} from 'ecctrl'
 ```
 
 - For more detailed settings, including lights, materials, and textures, please refer to the following sections.
+
+- Multiple joystick overlays can now coexist without sharing DOM state. Unique wrapper ids are generated automatically, and you can still supply `joystickDomId`/`buttonDomId` when you need stable identifiers for styling or testing alongside per-controller joystick stores.
 
 - Additionally, I've prepared a simple [Ecctrl CodeSandbox](https://codesandbox.io/s/ecctrl-w-o-animations-3k3zxt) for online testing and demostration.
 
