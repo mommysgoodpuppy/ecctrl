@@ -15,7 +15,7 @@ import { useControls, levaStore as globalLevaStore } from "leva";
 import { useFollowCam } from "./hooks/useFollowCam";
 import { useGame as defaultGameStore, type GameStore } from "./stores/useGame";
 import {
-  useJoystickControls as defaultJoystickControls,
+  createJoystickControlsStore,
   type JoystickControlsStore,
 } from "./stores/useJoystickControls";
 import { QueryFilterFlags } from "@dimforge/rapier3d-compat";
@@ -154,7 +154,9 @@ const Ecctrl: ForwardRefRenderFunction<CustomEcctrlRigidBody, EcctrlProps> = ({
   const characterModelRef = useRef<THREE.Group | null>(null);
   const characterModelIndicator: THREE.Object3D = useMemo(() => new THREE.Object3D(), [])
   const defaultControllerKeys = { forward: 12, backward: 13, leftward: 14, rightward: 15, jump: 2, action1: 11, action2: 3, action3: 1, action4: 0 }
-  const joystickStore: JoystickControlsStore = joystickControls ?? defaultJoystickControls;
+  // Create a per-instance joystick store when one is not provided via props.
+  const defaultJoystickControlsStore = useMemo(() => createJoystickControlsStore(), [])
+  const joystickStore: JoystickControlsStore = joystickControls ?? defaultJoystickControlsStore;
   const gameStore: GameStore = providedGameStore ?? defaultGameStore;
   const levaDebugStore = providedLevaStore ?? globalLevaStore;
   const gamepadOptions: GamepadConfig = gamepadConfig ?? {};

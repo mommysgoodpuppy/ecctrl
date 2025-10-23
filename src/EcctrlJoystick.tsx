@@ -3,7 +3,7 @@ import { Canvas, type ThreeElements } from "@react-three/fiber";
 import React, { useEffect, useState, forwardRef, useMemo, type ReactNode, useCallback, Suspense, useId } from "react";
 import { useSpring, animated } from '@react-spring/three'
 import {
-    useJoystickControls as defaultJoystickControls,
+    createJoystickControlsStore,
     type JoystickControlsStore,
 } from "./stores/useJoystickControls";
 
@@ -11,6 +11,7 @@ const sanitizeId = (value: string) => value.replace(/[^a-zA-Z0-9_-]/g, "-");
 
 type JoystickComponentProps = EcctrlJoystickProps & {
     joystickElement: HTMLDivElement | null;
+    joystickControls?: JoystickControlsStore;
 };
 
 const JoystickComponents = (props: JoystickComponentProps) => {
@@ -59,7 +60,7 @@ const JoystickComponents = (props: JoystickComponentProps) => {
     /**
      * Joystick store setup
      */
-    const joystickStore: JoystickControlsStore = props.joystickControls ?? defaultJoystickControls
+    const joystickStore: JoystickControlsStore = props.joystickControls as JoystickControlsStore
     const setJoystick = joystickStore((state) => state.setJoystick)
     const resetJoystick = joystickStore((state) => state.resetJoystick)
     const releaseAllButtons = joystickStore((state) => state.releaseAllButtons)
@@ -162,6 +163,7 @@ const JoystickComponents = (props: JoystickComponentProps) => {
 
 type ButtonComponentProps = EcctrlJoystickProps & {
     buttonElement: HTMLDivElement | null;
+    joystickControls?: JoystickControlsStore;
 };
 
 const ButtonComponents = ({ buttonNumber = 1, ...props }: ButtonComponentProps) => {
@@ -210,7 +212,7 @@ const ButtonComponents = ({ buttonNumber = 1, ...props }: ButtonComponentProps) 
     /**
     * Button store setup
     */
-    const joystickStore: JoystickControlsStore = props.joystickControls ?? defaultJoystickControls
+    const joystickStore: JoystickControlsStore = props.joystickControls as JoystickControlsStore
     const pressButton1 = joystickStore((state) => state.pressButton1)
     const pressButton2 = joystickStore((state) => state.pressButton2)
     const pressButton3 = joystickStore((state) => state.pressButton3)
@@ -378,6 +380,8 @@ export const EcctrlJoystick = forwardRef<HTMLDivElement, EcctrlJoystickProps>((p
     const setButtonRef = useCallback((node: HTMLDivElement | null) => {
         setButtonElement(node)
     }, [])
+    // Create a per-instance joystick store when one is not provided.
+    const defaultJoystickControlsStore = useMemo(() => createJoystickControlsStore(), [])
     const joystickWrapperStyle: React.CSSProperties = {
         userSelect: "none",
         MozUserSelect: "none",
@@ -426,7 +430,7 @@ export const EcctrlJoystick = forwardRef<HTMLDivElement, EcctrlJoystickProps>((p
                         position: props.joystickCamPosition || [0, 0, 50],
                     }}
                 >
-                    <JoystickComponents {...props} joystickElement={joystickElement} />
+                    <JoystickComponents {...props} joystickElement={joystickElement} joystickControls={props.joystickControls ?? defaultJoystickControlsStore} />
                     {props.children}
                 </Canvas>
             </div>
@@ -445,7 +449,7 @@ export const EcctrlJoystick = forwardRef<HTMLDivElement, EcctrlJoystickProps>((p
                             zoom: props.buttonCamZoom || 26,
                             position: props.buttonCamPosition || [0, 0, 50],
                         }}>
-                        <ButtonComponents {...props} buttonElement={buttonElement} />
+                        <ButtonComponents {...props} buttonElement={buttonElement} joystickControls={props.joystickControls ?? defaultJoystickControlsStore} />
                         {props.children}
                     </Canvas>
                 </div>
