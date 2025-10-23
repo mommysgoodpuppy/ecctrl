@@ -1,7 +1,11 @@
 import { useGLTF, useAnimations } from "@react-three/drei";
 import { useEffect, useRef, Suspense } from "react";
 import * as THREE from "three";
-import { useGame, type AnimationSet } from "./stores/useGame";
+import {
+  useGame as defaultGameStore,
+  type AnimationSet,
+  type GameStore,
+} from "./stores/useGame";
 import React from "react";
 
 export function EcctrlAnimation(props: EcctrlAnimationProps) {
@@ -13,11 +17,11 @@ export function EcctrlAnimation(props: EcctrlAnimationProps) {
   /**
    * Character animations setup
    */
-  const curAnimation = useGame((state) => state.curAnimation);
-  const resetAnimation = useGame((state) => state.reset);
-  const initializeAnimationSet = useGame(
-    (state) => state.initializeAnimationSet
-  );
+  const gameStore = props.gameStore ?? defaultGameStore;
+
+  const curAnimation = gameStore((state) => state.curAnimation);
+  const resetAnimation = gameStore((state) => state.reset);
+  const initializeAnimationSet = gameStore((state) => state.initializeAnimationSet);
 
   useEffect(() => {
     // Initialize animation set
@@ -76,4 +80,5 @@ export type EcctrlAnimationProps = {
   characterURL: string;
   animationSet: AnimationSet;
   children: React.ReactNode;
+  gameStore?: GameStore;
 };

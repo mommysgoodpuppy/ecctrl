@@ -11,10 +11,13 @@ import {
 } from "@react-three/rapier";
 import { useEffect, useRef, useMemo, useState, useImperativeHandle, forwardRef, type ReactNode, type ForwardRefRenderFunction } from "react";
 import * as THREE from "three";
-import { useControls } from "leva";
+import { useControls, levaStore as globalLevaStore } from "leva";
 import { useFollowCam } from "./hooks/useFollowCam";
-import { useGame } from "./stores/useGame";
-import { useJoystickControls } from "./stores/useJoystickControls";
+import { useGame as defaultGameStore, type GameStore } from "./stores/useGame";
+import {
+  useJoystickControls as defaultJoystickControls,
+  type JoystickControlsStore,
+} from "./stores/useJoystickControls";
 import { QueryFilterFlags } from "@dimforge/rapier3d-compat";
 import type {
   Collider,
@@ -25,9 +28,22 @@ import React from "react";
 
 export { EcctrlAnimation } from "./EcctrlAnimation";
 export { useFollowCam } from "./hooks/useFollowCam";
-export { useGame } from "./stores/useGame";
+export {
+  useGame,
+  createGameStore,
+} from "./stores/useGame";
 export { EcctrlJoystick } from "./EcctrlJoystick";
-export { useJoystickControls } from "./stores/useJoystickControls";
+export {
+  useJoystickControls,
+  createJoystickControlsStore,
+} from "./stores/useJoystickControls";
+export type { JoystickControlsStore, JoystickControlsState } from "./stores/useJoystickControls";
+export type { GameStore, GameState, AnimationSet } from "./stores/useGame";
+
+const claimedGamepadIndices = new Set<number>();
+
+type LevaStore = typeof globalLevaStore;
+export type { LevaStore };
 
 // Retrieve current moving direction of the character
 const getMovingDirection = (forward: boolean,
@@ -123,6 +139,10 @@ const Ecctrl: ForwardRefRenderFunction<CustomEcctrlRigidBody, EcctrlProps> = ({
   // Mode setups
   mode = null,
   // Controller setups
+  joystickControls,
+  gameStore: providedGameStore,
+  gamepadConfig,
+  levaStore: providedLevaStore,
   controllerKeys = { forward: 12, backward: 13, leftward: 14, rightward: 15, jump: 2, action1: 11, action2: 3, action3: 1, action4: 0 },
   // Point-to-move setups
   bodySensorSize = [capsuleHalfHeight / 2, capsuleRadius],
@@ -134,6 +154,13 @@ const Ecctrl: ForwardRefRenderFunction<CustomEcctrlRigidBody, EcctrlProps> = ({
   const characterModelRef = useRef<THREE.Group | null>(null);
   const characterModelIndicator: THREE.Object3D = useMemo(() => new THREE.Object3D(), [])
   const defaultControllerKeys = { forward: 12, backward: 13, leftward: 14, rightward: 15, jump: 2, action1: 11, action2: 3, action3: 1, action4: 0 }
+  const joystickStore: JoystickControlsStore = joystickControls ?? defaultJoystickControls;
+  const gameStore: GameStore = providedGameStore ?? defaultGameStore;
+  const levaDebugStore = providedLevaStore ?? globalLevaStore;
+  const gamepadOptions: GamepadConfig = gamepadConfig ?? {};
+  const gamepadEnabled = gamepadOptions.enabled ?? true;
+  const manualGamepadIndex = gamepadOptions.index;
+  const gamepadMatcher = gamepadOptions.matcher;
   useImperativeHandle<CustomEcctrlRigidBody | null, CustomEcctrlRigidBody | null>(ref, () => ({
     get group() {
       return characterRef.current;
@@ -149,7 +176,7 @@ const Ecctrl: ForwardRefRenderFunction<CustomEcctrlRigidBody, EcctrlProps> = ({
   let functionKeyDown: boolean = false
   let isModeFixedCamera: boolean = false
   let isModeCameraBased: boolean = false
-  const setMoveToPoint = useGame((state) => state.setMoveToPoint)
+  const setMoveToPoint = gameStore((state) => state.setMoveToPoint)
   const findMode = (mode: string, modes: string) => modes.split(" ").some(m => m === mode)
   if (mode) {
     if (findMode("PointToMove", mode)) isModePointToMove = true
@@ -176,18 +203,18 @@ const Ecctrl: ForwardRefRenderFunction<CustomEcctrlRigidBody, EcctrlProps> = ({
   const camBasedMoveCrossVecOnY: THREE.Vector3 = useMemo(() => new THREE.Vector3(), []);
 
   // Animation change functions
-  const idleAnimation = !animated ? null : useGame((state) => state.idle);
-  const walkAnimation = !animated ? null : useGame((state) => state.walk);
-  const runAnimation = !animated ? null : useGame((state) => state.run);
-  const jumpAnimation = !animated ? null : useGame((state) => state.jump);
+  const idleAnimation = !animated ? null : gameStore((state) => state.idle);
+  const walkAnimation = !animated ? null : gameStore((state) => state.walk);
+  const runAnimation = !animated ? null : gameStore((state) => state.run);
+  const jumpAnimation = !animated ? null : gameStore((state) => state.jump);
   const jumpIdleAnimation = !animated
     ? null
-    : useGame((state) => state.jumpIdle);
-  const fallAnimation = !animated ? null : useGame((state) => state.fall);
-  const action1Animation = !animated ? null : useGame((state) => state.action1);
-  const action2Animation = !animated ? null : useGame((state) => state.action2);
-  const action3Animation = !animated ? null : useGame((state) => state.action3);
-  const action4Animation = !animated ? null : useGame((state) => state.action4);
+    : gameStore((state) => state.jumpIdle);
+  const fallAnimation = !animated ? null : gameStore((state) => state.fall);
+  const action1Animation = !animated ? null : gameStore((state) => state.action1);
+  const action2Animation = !animated ? null : gameStore((state) => state.action2);
+  const action3Animation = !animated ? null : gameStore((state) => state.action3);
+  const action4Animation = !animated ? null : gameStore((state) => state.action4);
 
   /**
    * Debug settings
@@ -288,7 +315,7 @@ const Ecctrl: ForwardRefRenderFunction<CustomEcctrlRigidBody, EcctrlProps> = ({
         },
       }
       : {},
-    { collapsed: true }
+    { collapsed: true, store: levaDebugStore }
   ) as Partial<CharacterControlsSchema>;
   if (debug) {
     maxVelLimit = characterControlsDebug.maxVelLimit ?? maxVelLimit;
@@ -350,7 +377,7 @@ const Ecctrl: ForwardRefRenderFunction<CustomEcctrlRigidBody, EcctrlProps> = ({
         },
       }
       : {},
-    { collapsed: true }
+    { collapsed: true, store: levaDebugStore }
   ) as Partial<FloatingRaySchema>;
   if (debug) {
     rayOriginOffest = floatingRayDebug.rayOriginOffest ?? rayOriginOffest;
@@ -401,7 +428,7 @@ const Ecctrl: ForwardRefRenderFunction<CustomEcctrlRigidBody, EcctrlProps> = ({
         },
       }
       : {},
-    { collapsed: true }
+    { collapsed: true, store: levaDebugStore }
   ) as Partial<SlopeRaySchema>;
   if (debug) {
     showSlopeRayOrigin = slopeRayDebug.showSlopeRayOrigin ?? showSlopeRayOrigin;
@@ -447,7 +474,7 @@ const Ecctrl: ForwardRefRenderFunction<CustomEcctrlRigidBody, EcctrlProps> = ({
         },
       }
       : {},
-    { collapsed: true }
+    { collapsed: true, store: levaDebugStore }
   ) as Partial<AutoBalanceForceSchema>;
   if (debug) {
     autoBalance = autoBalanceForceDebug.autoBalance ?? autoBalance;
@@ -479,26 +506,28 @@ const Ecctrl: ForwardRefRenderFunction<CustomEcctrlRigidBody, EcctrlProps> = ({
   /**
    * Joystick controls setup
    */
-  const getJoystickValues = useJoystickControls(state => state.getJoystickValues)
-  const pressButton1 = useJoystickControls((state) => state.pressButton1)
-  const pressButton2 = useJoystickControls((state) => state.pressButton2)
-  const pressButton3 = useJoystickControls((state) => state.pressButton3)
-  const pressButton4 = useJoystickControls((state) => state.pressButton4)
-  const pressButton5 = useJoystickControls((state) => state.pressButton5)
-  const releaseAllButtons = useJoystickControls((state) => state.releaseAllButtons)
-  const setJoystick = useJoystickControls((state) => state.setJoystick)
-  const resetJoystick = useJoystickControls((state) => state.resetJoystick)
+  const getJoystickValues = joystickStore((state) => state.getJoystickValues)
+  const pressButton1 = joystickStore((state) => state.pressButton1)
+  const pressButton2 = joystickStore((state) => state.pressButton2)
+  const pressButton3 = joystickStore((state) => state.pressButton3)
+  const pressButton4 = joystickStore((state) => state.pressButton4)
+  const pressButton5 = joystickStore((state) => state.pressButton5)
+  const releaseAllButtons = joystickStore((state) => state.releaseAllButtons)
+  const setJoystick = joystickStore((state) => state.setJoystick)
+  const resetJoystick = joystickStore((state) => state.resetJoystick)
 
   /**
    * Gamepad controls setup
    */
-  const [controllerIndex, setControllerIndex] = useState<number | null>(null)
+  const [autoControllerIndex, setAutoControllerIndex] = useState<number | null>(null)
+  const claimedAutoControllerIndex = useRef<number | null>(null)
+  const resolvedControllerIndex = !gamepadEnabled
+    ? null
+    : (manualGamepadIndex ?? autoControllerIndex ?? null)
   const gamepadKeys = { forward: false, backward: false, leftward: false, rightward: false };
   const gamepadJoystickVec2: THREE.Vector2 = useMemo(() => new THREE.Vector2(), [])
   let gamepadJoystickDis: number = 0
   let gamepadJoystickAng: number = 0
-  const gamepadConnect = (e: any) => { setControllerIndex(e.gamepad.index) }
-  const gamepadDisconnect = () => { setControllerIndex(null) }
   const mergedKeys = useMemo(() => Object.assign({}, defaultControllerKeys, controllerKeys), [controllerKeys])
   const handleButtons = (buttons: readonly GamepadButton[]) => {
     gamepadKeys.forward = buttons[mergedKeys.forward].pressed
@@ -539,6 +568,17 @@ const Ecctrl: ForwardRefRenderFunction<CustomEcctrlRigidBody, EcctrlProps> = ({
     if (Math.abs(axes[2]) > 0 || Math.abs(axes[3]) > 0) {
       joystickCamMove(axes[2], axes[3])
     }
+  }
+
+  const clearGamepadState = () => {
+    gamepadKeys.forward = false
+    gamepadKeys.backward = false
+    gamepadKeys.leftward = false
+    gamepadKeys.rightward = false
+    gamepadJoystickDis = 0
+    gamepadJoystickAng = 0
+    resetJoystick()
+    releaseAllButtons()
   }
 
   // can jump setup
@@ -639,7 +679,7 @@ const Ecctrl: ForwardRefRenderFunction<CustomEcctrlRigidBody, EcctrlProps> = ({
   let isPointMoving = false;
   const crossVector: THREE.Vector3 = useMemo(() => new THREE.Vector3(), []);
   const pointToPoint: THREE.Vector3 = useMemo(() => new THREE.Vector3(), []);
-  const getMoveToPoint = useGame((state) => state.getMoveToPoint);
+  const getMoveToPoint = gameStore((state) => state.getMoveToPoint);
   const bodySensorRef = useRef<Collider | null>(null);
   const handleOnIntersectionEnter = () => {
     isBodyHitWall = true
@@ -972,7 +1012,7 @@ const Ecctrl: ForwardRefRenderFunction<CustomEcctrlRigidBody, EcctrlProps> = ({
     if (!animated) return
 
     // Subscribe button 2
-    const unSubPressButton2 = useJoystickControls.subscribe(
+    const unSubPressButton2 = joystickStore.subscribe(
       (state) => state.curButton2Pressed,
       (value) => {
         if (value) {
@@ -982,7 +1022,7 @@ const Ecctrl: ForwardRefRenderFunction<CustomEcctrlRigidBody, EcctrlProps> = ({
     )
 
     // Subscribe button 3
-    const unSubPressButton3 = useJoystickControls.subscribe(
+    const unSubPressButton3 = joystickStore.subscribe(
       (state) => state.curButton3Pressed,
       (value) => {
         if (value) {
@@ -992,7 +1032,7 @@ const Ecctrl: ForwardRefRenderFunction<CustomEcctrlRigidBody, EcctrlProps> = ({
     )
 
     // Subscribe button 4
-    const unSubPressButton4 = useJoystickControls.subscribe(
+    const unSubPressButton4 = joystickStore.subscribe(
       (state) => state.curButton4Pressed,
       (value) => {
         if (value) {
@@ -1002,7 +1042,7 @@ const Ecctrl: ForwardRefRenderFunction<CustomEcctrlRigidBody, EcctrlProps> = ({
     )
 
     // Subscribe button 5
-    const unSubPressButton5 = useJoystickControls.subscribe(
+    const unSubPressButton5 = joystickStore.subscribe(
       (state) => state.curButton5Pressed,
       (value) => {
         if (value) {
@@ -1017,7 +1057,7 @@ const Ecctrl: ForwardRefRenderFunction<CustomEcctrlRigidBody, EcctrlProps> = ({
       unSubPressButton4();
       unSubPressButton5();
     };
-  })
+  }, [animated, action1Animation, action2Animation, action3Animation, action4Animation, joystickStore])
 
   useEffect(() => {
     // Lock character rotations at Y axis
@@ -1038,17 +1078,96 @@ const Ecctrl: ForwardRefRenderFunction<CustomEcctrlRigidBody, EcctrlProps> = ({
   }, [autoBalance]);
 
   useEffect(() => {
+    if (!gamepadEnabled) {
+      setAutoControllerIndex(null)
+      return
+    }
+
+    if (manualGamepadIndex !== undefined) {
+      return
+    }
+
+    const assignExistingGamepad = () => {
+      if (typeof navigator === "undefined" || !navigator.getGamepads) return
+      const pads = navigator.getGamepads()
+      for (const pad of pads) {
+        if (!pad) continue
+        if (gamepadMatcher && !gamepadMatcher(pad)) continue
+        if (claimedGamepadIndices.has(pad.index)) continue
+        setAutoControllerIndex((current) => (current ?? pad.index))
+        break
+      }
+    }
+
+    const handleGamepadConnected = (event: GamepadEvent) => {
+      if (gamepadMatcher && !gamepadMatcher(event.gamepad)) return
+      if (claimedGamepadIndices.has(event.gamepad.index)) return
+      setAutoControllerIndex((current) => (current ?? event.gamepad.index))
+    }
+
+    const handleGamepadDisconnected = (event: GamepadEvent) => {
+      setAutoControllerIndex((current) => (current === event.gamepad.index ? null : current))
+    }
+
+    assignExistingGamepad()
+    window.addEventListener("gamepadconnected", handleGamepadConnected)
+    window.addEventListener("gamepaddisconnected", handleGamepadDisconnected)
+
+    return () => {
+      window.removeEventListener("gamepadconnected", handleGamepadConnected)
+      window.removeEventListener("gamepaddisconnected", handleGamepadDisconnected)
+    }
+  }, [gamepadEnabled, manualGamepadIndex, gamepadMatcher])
+
+  useEffect(() => {
+    if (!gamepadEnabled || manualGamepadIndex !== undefined) {
+      if (claimedAutoControllerIndex.current !== null) {
+        claimedGamepadIndices.delete(claimedAutoControllerIndex.current)
+        claimedAutoControllerIndex.current = null
+      }
+      return
+    }
+
+    if (autoControllerIndex !== null) {
+      if (claimedAutoControllerIndex.current !== autoControllerIndex) {
+        if (claimedAutoControllerIndex.current !== null) {
+          claimedGamepadIndices.delete(claimedAutoControllerIndex.current)
+        }
+
+        if (claimedGamepadIndices.has(autoControllerIndex)) {
+          setAutoControllerIndex(null)
+        } else {
+          claimedGamepadIndices.add(autoControllerIndex)
+          claimedAutoControllerIndex.current = autoControllerIndex
+        }
+      }
+    } else if (claimedAutoControllerIndex.current !== null) {
+      claimedGamepadIndices.delete(claimedAutoControllerIndex.current)
+      claimedAutoControllerIndex.current = null
+    }
+
+    return () => {
+      if (claimedAutoControllerIndex.current !== null) {
+        claimedGamepadIndices.delete(claimedAutoControllerIndex.current)
+        claimedAutoControllerIndex.current = null
+      }
+    }
+  }, [gamepadEnabled, manualGamepadIndex, autoControllerIndex])
+
+  useEffect(() => {
+    if (!gamepadEnabled || resolvedControllerIndex === null) {
+      clearGamepadState()
+    }
+  }, [gamepadEnabled, resolvedControllerIndex])
+
+  useEffect(() => {
     // Initialize character facing direction
     modelEuler.y = characterInitDir
 
     window.addEventListener("visibilitychange", sleepCharacter);
-    window.addEventListener("gamepadconnected", gamepadConnect);
-    window.addEventListener("gamepaddisconnected", gamepadDisconnect);
 
     return () => {
       window.removeEventListener("visibilitychange", sleepCharacter);
-      window.removeEventListener("gamepadconnected", gamepadConnect);
-      window.removeEventListener("gamepaddisconnected", gamepadDisconnect);
     }
   }, [])
 
@@ -1108,14 +1227,19 @@ const Ecctrl: ForwardRefRenderFunction<CustomEcctrlRigidBody, EcctrlProps> = ({
     /**
      * Getting all gamepad control values
      */
-    if (controllerIndex !== null) {
-      const gamepad = navigator.getGamepads()[controllerIndex]
-      if (!gamepad) return
-      handleButtons(gamepad.buttons)
-      handleSticks(gamepad.axes)
-      // Getting moving directions (IIFE)
-      modelEuler.y = ((movingDirection) => movingDirection === null ? modelEuler.y : movingDirection)
-        (getMovingDirection(gamepadKeys.forward, gamepadKeys.backward, gamepadKeys.leftward, gamepadKeys.rightward, pivot))
+    if (resolvedControllerIndex !== null) {
+      const pads = typeof navigator !== "undefined" && navigator.getGamepads ? navigator.getGamepads() : []
+      const gamepad = pads?.[resolvedControllerIndex]
+
+      if (gamepad && (!gamepadMatcher || gamepadMatcher(gamepad))) {
+        handleButtons(gamepad.buttons)
+        handleSticks(gamepad.axes)
+        // Getting moving directions (IIFE)
+        modelEuler.y = ((movingDirection) => movingDirection === null ? modelEuler.y : movingDirection)
+          (getMovingDirection(gamepadKeys.forward, gamepadKeys.backward, gamepadKeys.leftward, gamepadKeys.rightward, pivot))
+      } else if (manualGamepadIndex === undefined) {
+        setAutoControllerIndex(null)
+      }
     }
 
     /**
@@ -1608,6 +1732,12 @@ export interface CustomEcctrlRigidBody {
   rotateCharacterOnY: (rad: number) => void;
 }
 
+export type GamepadConfig = {
+  enabled?: boolean;
+  index?: number;
+  matcher?: (gamepad: Gamepad) => boolean;
+};
+
 export interface EcctrlProps extends RigidBodyProps {
   children?: ReactNode;
   debug?: boolean;
@@ -1688,6 +1818,10 @@ export interface EcctrlProps extends RigidBodyProps {
   // Mode setups
   mode?: string | null;
   // Controller setups
+  joystickControls?: JoystickControlsStore;
+  gameStore?: GameStore;
+  gamepadConfig?: GamepadConfig;
+  levaStore?: LevaStore;
   controllerKeys?: { forward?: number, backward?: number, leftward?: number, rightward?: number, jump?: number, action1?: number, action2?: number, action3?: number, action4?: number }
   // Point-to-move setups
   bodySensorSize?: Array<number>;

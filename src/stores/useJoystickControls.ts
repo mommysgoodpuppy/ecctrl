@@ -1,152 +1,7 @@
-import { create } from "zustand";
+import { create, type StateCreator } from "zustand";
 import { subscribeWithSelector } from "zustand/middleware";
 
-export const useJoystickControls = /* @__PURE__ */ create(
-  /* @__PURE__ */ subscribeWithSelector<State>((set, get) => {
-    return {
-      /**
-       * Joystick state manegement
-       */
-      // Initial joystick/button state
-      curJoystickDis: 0 as number,
-      curJoystickAng: 0 as number,
-      curRunState: false as boolean,
-      curButton1Pressed: false as boolean,
-      curButton2Pressed: false as boolean,
-      curButton3Pressed: false as boolean,
-      curButton4Pressed: false as boolean,
-      curButton5Pressed: false as boolean,
-
-      setJoystick: (
-        joystickDis: number,
-        joystickAng: number,
-        runState: boolean
-      ) => {
-        set(() => {
-          return {
-            curJoystickDis: joystickDis,
-            curJoystickAng: joystickAng,
-            curRunState: runState,
-          };
-        });
-      },
-
-      resetJoystick: () => {
-        set((state) => {
-          if (state.curJoystickDis !== 0 || state.curJoystickAng !== 0) {
-            return {
-              curJoystickDis: 0,
-              curJoystickAng: 0,
-              curRunState: false,
-            };
-          }
-          return {};
-        });
-      },
-
-      pressButton1: () => {
-        set((state) => {
-          if (!state.curButton1Pressed) {
-            return {
-              curButton1Pressed: true,
-            };
-          }
-          return {};
-        });
-      },
-
-      pressButton2: () => {
-        set((state) => {
-          if (!state.curButton2Pressed) {
-            return {
-              curButton2Pressed: true,
-            };
-          }
-          return {};
-        });
-      },
-
-      pressButton3: () => {
-        set((state) => {
-          if (!state.curButton3Pressed) {
-            return {
-              curButton3Pressed: true,
-            };
-          }
-          return {};
-        });
-      },
-
-      pressButton4: () => {
-        set((state) => {
-          if (!state.curButton4Pressed) {
-            return {
-              curButton4Pressed: true,
-            };
-          }
-          return {};
-        });
-      },
-
-      pressButton5: () => {
-        set((state) => {
-          if (!state.curButton5Pressed) {
-            return {
-              curButton5Pressed: true,
-            };
-          }
-          return {};
-        });
-      },
-
-      releaseAllButtons: () => {
-        set((state) => {
-          if (state.curButton1Pressed) {
-            return {
-              curButton1Pressed: false,
-            };
-          }
-          if (state.curButton2Pressed) {
-            return {
-              curButton2Pressed: false,
-            };
-          }
-          if (state.curButton3Pressed) {
-            return {
-              curButton3Pressed: false,
-            };
-          }
-          if (state.curButton4Pressed) {
-            return {
-              curButton4Pressed: false,
-            };
-          }
-          if (state.curButton5Pressed) {
-            return {
-              curButton5Pressed: false,
-            };
-          }
-          return {};
-        });
-      },
-
-      getJoystickValues: () => {
-        return {
-          joystickDis: get().curJoystickDis,
-          joystickAng: get().curJoystickAng,
-          runState: get().curRunState,
-          button1Pressed: get().curButton1Pressed,
-          button2Pressed: get().curButton2Pressed,
-          button3Pressed: get().curButton3Pressed,
-          button4Pressed: get().curButton4Pressed,
-          button5Pressed: get().curButton5Pressed,
-        };
-      },
-    };
-  })
-);
-
-type State = {
+export type JoystickControlsState = {
   curJoystickDis: number;
   curJoystickAng: number;
   curRunState: boolean;
@@ -178,3 +33,139 @@ type State = {
     button5Pressed: boolean;
   };
 };
+
+const joystickStateCreator: StateCreator<JoystickControlsState> = (set, get) => ({
+  /**
+   * Joystick state manegement
+   */
+  // Initial joystick/button state
+  curJoystickDis: 0,
+  curJoystickAng: 0,
+  curRunState: false,
+  curButton1Pressed: false,
+  curButton2Pressed: false,
+  curButton3Pressed: false,
+  curButton4Pressed: false,
+  curButton5Pressed: false,
+
+  setJoystick: (joystickDis: number, joystickAng: number, runState: boolean) => {
+    set(() => {
+      return {
+        curJoystickDis: joystickDis,
+        curJoystickAng: joystickAng,
+        curRunState: runState,
+      };
+    });
+  },
+
+  resetJoystick: () => {
+    set((state) => {
+      if (state.curJoystickDis !== 0 || state.curJoystickAng !== 0) {
+        return {
+          curJoystickDis: 0,
+          curJoystickAng: 0,
+          curRunState: false,
+        };
+      }
+      return {};
+    });
+  },
+
+  pressButton1: () => {
+    set((state) => {
+      if (!state.curButton1Pressed) {
+        return {
+          curButton1Pressed: true,
+        };
+      }
+      return {};
+    });
+  },
+
+  pressButton2: () => {
+    set((state) => {
+      if (!state.curButton2Pressed) {
+        return {
+          curButton2Pressed: true,
+        };
+      }
+      return {};
+    });
+  },
+
+  pressButton3: () => {
+    set((state) => {
+      if (!state.curButton3Pressed) {
+        return {
+          curButton3Pressed: true,
+        };
+      }
+      return {};
+    });
+  },
+
+  pressButton4: () => {
+    set((state) => {
+      if (!state.curButton4Pressed) {
+        return {
+          curButton4Pressed: true,
+        };
+      }
+      return {};
+    });
+  },
+
+  pressButton5: () => {
+    set((state) => {
+      if (!state.curButton5Pressed) {
+        return {
+          curButton5Pressed: true,
+        };
+      }
+      return {};
+    });
+  },
+
+  releaseAllButtons: () => {
+    set((state) => {
+      if (
+        state.curButton1Pressed ||
+        state.curButton2Pressed ||
+        state.curButton3Pressed ||
+        state.curButton4Pressed ||
+        state.curButton5Pressed
+      ) {
+        return {
+          curButton1Pressed: false,
+          curButton2Pressed: false,
+          curButton3Pressed: false,
+          curButton4Pressed: false,
+          curButton5Pressed: false,
+        };
+      }
+      return {};
+    });
+  },
+
+  getJoystickValues: () => {
+    return {
+      joystickDis: get().curJoystickDis,
+      joystickAng: get().curJoystickAng,
+      runState: get().curRunState,
+      button1Pressed: get().curButton1Pressed,
+      button2Pressed: get().curButton2Pressed,
+      button3Pressed: get().curButton3Pressed,
+      button4Pressed: get().curButton4Pressed,
+      button5Pressed: get().curButton5Pressed,
+    };
+  },
+});
+
+export const createJoystickControlsStore = () =>
+  /* @__PURE__ */ create<JoystickControlsState>()(
+    /* @__PURE__ */ subscribeWithSelector<JoystickControlsState>(joystickStateCreator)
+  );
+
+export const useJoystickControls = /* @__PURE__ */ createJoystickControlsStore();
+
+export type JoystickControlsStore = ReturnType<typeof createJoystickControlsStore>;

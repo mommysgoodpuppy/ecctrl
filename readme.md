@@ -421,6 +421,124 @@ setJoystick(joystickDis, joystickAng, runState);
 pressButton1();
 ```
 
+#### Managing multiple character controllers
+
+When you have more than one `Ecctrl` instance (for example, a player and a vehicle controller) you can isolate their joystick input by creating a dedicated joystick store for each controller. Use `createJoystickControlsStore` to build a store and pass it to both the `Ecctrl` instance and the optional `EcctrlJoystick` UI:
+
+```tsx
+import {
+  Ecctrl,
+  EcctrlJoystick,
+  createJoystickControlsStore,
+} from "ecctrl";
+
+const playerJoystick = createJoystickControlsStore();
+const vehicleJoystick = createJoystickControlsStore();
+
+// Player
+<>
+  <Ecctrl joystickControls={playerJoystick}>{/* ... */}</Ecctrl>
+  <EcctrlJoystick joystickControls={playerJoystick} />
+</>
+
+// Vehicle
+<>
+  <Ecctrl joystickControls={vehicleJoystick}>{/* ... */}</Ecctrl>
+  <EcctrlJoystick joystickControls={vehicleJoystick} />
+</>;
+```
+
+Passing the same store instance to a controller and its corresponding joystick UI keeps their state independent from other controllers, preventing cross-talk between joystick inputs.
+
+Each joystick overlay now manages its own DOM references, so you can safely mount more than one `EcctrlJoystick` at the same time. The component now auto-generates unique DOM ids for the joystick and button wrappers, but you can still provide explicit values with the `joystickDomId` and `buttonDomId` props whenever you need deterministic identifiers for styling or tests.
+
+`Ecctrl` will also listen for connected gamepads. When several controllers are mounted the default behaviour is to automatically claim the first unclaimed device for each instance. Supply a `gamepadConfig` to opt a controller into a specific pad (or disable gamepad support altogether):
+
+```tsx
+const playerGamepad = { index: 0 };
+const vehicleGamepad = { index: 1 };
+
+<>
+  <Ecctrl gamepadConfig={playerGamepad}>{/* ... */}</Ecctrl>
+  <Ecctrl gamepadConfig={vehicleGamepad}>{/* ... */}</Ecctrl>
+</>;
+
+// Match by id or vendor if the gamepad order is not deterministic
+const wheelMatcher = (gamepad: Gamepad) => /wheel/i.test(gamepad.id);
+const joystickMatcher = (gamepad: Gamepad) => /dualshock/i.test(gamepad.id);
+
+<>
+  <Ecctrl gamepadConfig={{ matcher: wheelMatcher }}>{/* ... */}</Ecctrl>
+  <Ecctrl gamepadConfig={{ matcher: joystickMatcher }}>{/* ... */}</Ecctrl>
+</>;
+
+// Disable gamepad support for a controller that should only react to joystick/keyboard input
+<Ecctrl gamepadConfig={{ enabled: false }}>{/* ... */}</Ecctrl>;
+```
+
+#### Isolating animation and point-to-move state
+
+`Ecctrl` also relies on an internal store to track the active animation and any point-to-move targets. By default every controller instance shares the same store, so create a dedicated game store when you need independent animation state:
+
+```tsx
+import {
+  Ecctrl,
+  EcctrlAnimation,
+  createGameStore,
+} from "ecctrl";
+
+const playerGameStore = createGameStore();
+const vehicleGameStore = createGameStore();
+
+<>
+  <Ecctrl animated gameStore={playerGameStore}>{/* ... */}</Ecctrl>
+  <EcctrlAnimation
+    gameStore={playerGameStore}
+    characterURL="/models/player.glb"
+    animationSet={playerAnimationSet}
+  >
+    {/* ... */}
+  </EcctrlAnimation>
+</>
+
+<>
+  <Ecctrl animated gameStore={vehicleGameStore}>{/* ... */}</Ecctrl>
+  <EcctrlAnimation
+    gameStore={vehicleGameStore}
+    characterURL="/models/vehicle.glb"
+    animationSet={vehicleAnimationSet}
+  >
+    {/* ... */}
+  </EcctrlAnimation>
+</>;
+```
+
+When you do not supply a custom store `Ecctrl` and `EcctrlAnimation` will fall back to the default shared instance so existing integrations continue to work.
+
+#### Independent debug panels
+
+Enabling `debug` registers controls with Leva. By default every controller contributes to the global Leva store, so the panels for multiple controllers will mirror each other. Provide a dedicated Leva store to each controller to isolate their debug sliders:
+
+```tsx
+import { Ecctrl } from "ecctrl";
+import { LevaPanel, useCreateStore } from "leva";
+
+const playerStore = useCreateStore();
+const vehicleStore = useCreateStore();
+
+<>
+  <Ecctrl debug levaStore={playerStore}>{/* ... */}</Ecctrl>
+  <LevaPanel title="Player" store={playerStore} />
+</>
+
+<>
+  <Ecctrl debug levaStore={vehicleStore}>{/* ... */}</Ecctrl>
+  <LevaPanel title="Vehicle" store={vehicleStore} />
+</>;
+```
+
+If you omit `levaStore` the controller falls back to the shared default, preserving existing single-controller setups.
+
 ### Ecctrl Mode
 
 Activate different modes in Ecctrl by including the desired mode inside Ecctrl component:
